@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Buyer Call — Ravi (Operations Head)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 720px;
+      margin: 28px auto;
+      padding: 0 16px;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    h2 { margin: 0 0 6px; font-size: 22px; }
+    .subtitle { margin: 0 0 18px; font-size: 13px; color: #94a3b8; }
+    .card {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+      border: 1px solid #334155;
+    }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .between { justify-content: space-between; }
+    button {
+      padding: 9px 16px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 14px;
+      transition: opacity 0.15s;
+    }
+    .btn-primary { background: #22c55e; color: #052e16; }
+    .btn-send { background: #3b82f6; color: #ffffff; }
+    .btn-stop { background: #ef4444; color: #ffffff; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    select {
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      font-size: 14px;
+    }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #334155;
+      color: #e2e8f0;
+    }
+    .pill.live { background: #14532d; color: #86efac; }
+    .pill.warn { background: #7f1d1d; color: #fecaca; }
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #cbd5e1;
+      cursor: pointer;
+      user-select: none;
+    }
+    .meter-wrap {
+      width: 96px;
+      height: 8px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid #334155;
+    }
+    #micMeter {
+      height: 100%;
+      width: 0%;
+      background: #22c55e;
+      transition: width 60ms linear;
+    }
+    .meta {
+      font-size: 12.5px;
+      color: #94a3b8;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #334155;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    #errorBanner {
+      display: none;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: #450a0a;
+      border: 1px solid #ef4444;
+      color: #fecaca;
+      font-size: 13px;
+    }
+    #transcript {
+      max-height: 320px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .empty-note { color: #64748b; font-size: 13.5px; text-align: center; padding: 18px 0; }
+    .msg { padding: 10px 12px; border-radius: 8px; line-height: 1.45; font-size: 14px; }
+    .ravi { background: #0f172a; border-left: 3px solid #38bdf8; }
+    .user { background: #172554; border-left: 3px solid #22c55e; }
+    .verdict { background: #052e16; border: 1px solid #22c55e; }
+    .verdict h3 { margin: 0 0 10px; font-size: 16px; color: #86efac; }
+    .verdict p { margin: 6px 0; font-size: 14px; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <h2>Live Buyer Call: Ravi (Operations Head)</h2>
+  <p class="subtitle">Pitch Ravi your product (~3 min). He is busy, pushes back on price at least twice, and gives a 2-line verdict at the end.</p>
+
+  <div class="card">
+    <div class="row between" style="margin-bottom: 12px;">
+      <div class="row">
+        <select id="lang">
+          <option value="english">English</option>
+          <option value="hinglish">Hinglish (Bonus)</option>
+        </select>
+        <button id="startBtn" class="btn-primary">Start Call</button>
+        <button id="doneBtn" class="btn-send" disabled>Done Speaking</button>
+        <button id="endBtn" class="btn-stop" disabled>End &amp; Get Verdict</button>
+      </div>
+      <div class="row">
+        <span class="pill" id="timer">03:00</span>
+        <span class="pill" id="status">Idle</span>
+      </div>
+    </div>
+
+    <div class="row between">
+      <label class="toggle-label">
+        <input type="checkbox" id="autoVad" checked />
+        Auto-detect pause (hands-free)
+      </label>
+      <div class="row" style="gap: 8px;">
+        <span style="font-size: 12px; color: #94a3b8;">Mic</span>
+        <div class="meter-wrap"><div id="micMeter"></div></div>
+      </div>
+    </div>
+
+    <div class="meta">
+      <span id="latencyInfo">Delay: --</span>
+      <span id="stageInfo">Pipeline: --</span>
+      <span id="pushbackInfo">Price pushbacks: 0/2</span>
+    </div>
+
+    <div id="errorBanner"></div>
+  </div>
+
+  <div id="verdictBox" class="card verdict" style="display:none;">
+    <h3>Ravi's 2-Line Verdict</h3>
+    <p id="didWell"></p>
+    <p id="toFix"></p>
+  </div>
+
+  <div class="card">
+    <div id="transcript">
+      <div class="empty-note">Click <strong>Start Call</strong> to dial Ravi.</div>
+    </div>
+  </div>
+
+  <audio id="player" style="display:none;"></audio>
+
+<script>
+  // --- Tunable VAD constants ---
+  const SPEECH_RMS_THRESHOLD = 0.024; // Increase slightly (e.g. 0.035) in noisy rooms
+  const SILENCE_TRIGGER_MS = 1200;    // Auto-send after 1.2s of silence once speech starts
+  const MIN_RECORD_MS = 500;          // Ignore tiny accidental clicks/noise spikes
+
+  let sessionId = null;
+  let stream = null;
+  let mediaRecorder = null;
+  let chunks = [];
+  let timerInterval = null;
+  let secondsLeft = 180;
+
+  let isRecording = false;
+  let isProcessing = false;
+  let isEnding = false;
+  let abortCurrentTurn = false;
+
+  // VAD & audio analysis state
+  let audioCtx = null;
+  let analyser = null;
+  let vadData = null;
+  let vadRaf = null;
+  let recordStartTs = 0;
+  let hasSpoken = false;
+  let lastSoundTs = 0;
+
+  // Latency telemetry
+  let latencies = [];
+  let speechEndTs = 0;
+
+  const langEl = document.getElementById("lang");
+  const startBtn = document.getElementById("startBtn");
+  const doneBtn = document.getElementById("doneBtn");
+  const endBtn = document.getElementById("endBtn");
+  const autoVadEl = document.getElementById("autoVad");
+  const statusEl = document.getElementById("status");
+  const timerEl = document.getElementById("timer");
+  const micMeterEl = document.getElementById("micMeter");
+  const latencyInfoEl = document.getElementById("latencyInfo");
+  const stageInfoEl = document.getElementById("stageInfo");
+  const pushbackInfoEl = document.getElementById("pushbackInfo");
+  const errorBannerEl = document.getElementById("errorBanner");
+  const transcriptEl = document.getElementById("transcript");
+  const verdictBoxEl = document.getElementById("verdictBox");
+  const didWellEl = document.getElementById("didWell");
+  const toFixEl = document.getElementById("toFix");
+  const player = document.getElementById("player");
+
+  function setStatus(text, tone = "") {
+    statusEl.textContent = text;
+    statusEl.className = "pill" + (tone ? " " + tone : "");
+  }
+
+  function showError(msg) {
+    if (!msg) {
+      errorBannerEl.style.display = "none";
+      errorBannerEl.textContent = "";
+      return;
+    }
+    errorBannerEl.textContent = msg;
+    errorBannerEl.style.display = "block";
+  }
+
+  function addMsg(who, text) {
+    if (!text || typeof text !== "string") return;
+    const empty = transcriptEl.querySelector(".empty-note");
+    if (empty) empty.remove();
+
+    const div = document.createElement("div");
+    div.className = "msg " + (who === "Ravi" ? "ravi" : "user");
+    const strong = document.createElement("strong");
+    strong.textContent = who + ": ";
+    div.appendChild(strong);
+    div.appendChild(document.createTextNode(text));
+    transcriptEl.appendChild(div);
+    transcriptEl.scrollTop = transcriptEl.scrollHeight;
+  }
+
+  async function postForm(url, fd) {
+    const res = await fetch(url, { method: "POST", body: fd });
+    const raw = await res.text();
+    let data = {};
+    try {
+      data = raw ? JSON.parse(raw) : {};
+    } catch {
+      data = {};
+    }
+    if (!res.ok) {
+      throw new Error(data.detail || `Server returned HTTP ${res.status}`);
+    }
+    return data;
+  }
+
+  function pickMimeType() {
+    const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+    for (const type of candidates) {
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported(type)) return type;
+    }
+    return "";
+  }
+
+  function setupAnalyser(mediaStream) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioCtx();
+    const source = audioCtx.createMediaStreamSource(mediaStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    vadData = new Uint8Array(analyser.fftSize);
+  }
+
+  function stopVadLoop() {
+    if (vadRaf) {
+      cancelAnimationFrame(vadRaf);
+      vadRaf = null;
+    }
+    micMeterEl.style.width = "0%";
+  }
+
+  function monitorMic() {
+    if (!isRecording || !analyser) return;
+
+    analyser.getByteTimeDomainData(vadData);
+    let sumSq = 0;
+    for (let i = 0; i < vadData.length; i++) {
+      const centered = (vadData[i] - 128) / 128;
+      sumSq += centered * centered;
+    }
+    const rms = Math.sqrt(sumSq / vadData.length);
+    const pct = Math.min(100, Math.round(rms * 420));
+    micMeterEl.style.width = pct + "%";
+
+    const now = performance.now();
+    if (rms >= SPEECH_RMS_THRESHOLD) {
+      hasSpoken = true;
+      lastSoundTs = now;
+    } else if (
+      autoVadEl.checked &&
+      hasSpoken &&
+      now - recordStartTs >= MIN_RECORD_MS &&
+      now - lastSoundTs >= SILENCE_TRIGGER_MS
+    ) {
+      // Caller stopped speaking at lastSoundTs; auto-send turn
+      stopRecording(false, lastSoundTs);
+      return;
+    }
+
+    vadRaf = requestAnimationFrame(monitorMic);
+  }
+
+  function playAudio(b64, onDone) {
+    if (!b64) {
+      if (onDone) onDone();
+      return;
+    }
+    player.src = "data:audio/wav;base64," + b64;
+    player.onplay = () => {
+      if (speechEndTs > 0) {
+        const delayMs = Math.round(performance.now() - speechEndTs);
+        latencies.push(delayMs);
+        const avg = Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length);
+        latencyInfoEl.textContent = `Delay: ${delayMs} ms (Avg: ${avg} ms)`;
+        speechEndTs = 0;
+      }
+    };
+    player.onerror = () => {
+      showError("Audio playback failed—check browser sound permissions.");
+      if (onDone) onDone();
+    };
+    player.onended = () => {
+      if (onDone) onDone();
+    };
+    player.play().catch(() => {
+      showError("Browser blocked autoplay—click anywhere on the page and continue.");
+      if (onDone) onDone();
+    });
+  }
+
+  function startRecording() {
+    if (!sessionId || isRecording || isEnding || isProcessing || !stream) return;
+
+    chunks = [];
+    abortCurrentTurn = false;
+    hasSpoken = false;
+    recordStartTs = performance.now();
+    lastSoundTs = recordStartTs;
+
+    const mimeType = pickMimeType();
+    mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+    mediaRecorder.onstop = () => {
+      if (!abortCurrentTurn && !isEnding) {
+        sendAudio();
+      }
+    };
+
+    mediaRecorder.start();
+    isRecording = true;
+    doneBtn.disabled = false;
+    setStatus("Listening...", "live");
+    monitorMic();
+  }
+
+  function stopRecording(manual = true, stopTimestamp = performance.now()) {
+    if (!isRecording) return;
+    isRecording = false;
+    stopVadLoop();
+    doneBtn.disabled = true;
+    speechEndTs = stopTimestamp;
+    setStatus(manual ? "Ravi is thinking..." : "Pause detected — thinking...");
+    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+      mediaRecorder.stop();
+    }
+  }
+
+  async function sendAudio() {
+    if (isEnding || isProcessing) return;
+    isProcessing = true;
+    showError("");
+
+    try {
+      const mimeType = (mediaRecorder && mediaRecorder.mimeType) || "audio/webm";
+      const blob = new Blob(chunks, { type: mimeType });
+      if (blob.size < 600) {
+        isProcessing = false;
+        speechEndTs = 0;
+        startRecording();
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append("session_id", sessionId);
+      fd.append("audio", blob, "turn.webm");
+
+      const data = await postForm("/api/turn", fd);
+
+      if (data.empty) {
+        isProcessing = false;
+        speechEndTs = 0;
+        setStatus("Didn't catch that — try again");
+        startRecording();
+        return;
+      }
+
+      if (data.user_text) addMsg("You", data.user_text);
+      if (data.reply) addMsg("Ravi", data.reply);
+
+      if (typeof data.price_pushbacks === "number") {
+        pushbackInfoEl.textContent = `Price pushbacks: ${data.price_pushbacks}/2`;
+      }
+      if (data.latency) {
+        stageInfoEl.textContent = `STT ${data.latency.stt_ms}ms · LLM ${data.latency.llm_ms}ms · TTS ${data.latency.tts_ms}ms`;
+      }
+
+      setStatus("Ravi is speaking...");
+      playAudio(data.audio_b64, () => {
+        isProcessing = false;
+        if (data.ended) {
+          finishUI(data.verdict);
+        } else if (!isEnding) {
+          startRecording();
+        }
+      });
+    } catch (err) {
+      console.error("Turn error:", err);
+      isProcessing = false;
+      speechEndTs = 0;
+      showError("Turn failed: " + err.message + " — you can speak again.");
+      setStatus("Error — retry turn", "warn");
+      if (!isEnding) startRecording();
+    }
+  }
+
+  function cleanupMedia() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    stopVadLoop();
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+    }
+    if (audioCtx) {
+      audioCtx.close().catch(() => {});
+      audioCtx = null;
+      analyser = null;
+    }
+  }
+
+  function finishUI(verdict) {
+    cleanupMedia();
+    isRecording = false;
+    isProcessing = false;
+    isEnding = false;
+    sessionId = null;
+
+    setStatus("Call Ended");
+    doneBtn.disabled = true;
+    endBtn.disabled = true;
+    startBtn.disabled = false;
+    langEl.disabled = false;
+
+    if (verdict) {
+      verdictBoxEl.style.display = "block";
+      didWellEl.textContent = "";
+      const wStrong = document.createElement("strong");
+      wStrong.textContent = "What you did well: ";
+      didWellEl.appendChild(wStrong);
+      didWellEl.appendChild(document.createTextNode(verdict.did_well || "—"));
+
+      toFixEl.textContent = "";
+      const fStrong = document.createElement("strong");
+      fStrong.textContent = "What to fix: ";
+      toFixEl.appendChild(fStrong);
+      toFixEl.appendChild(document.createTextNode(verdict.to_fix || "—"));
+    }
+  }
+
+  startBtn.onclick = async () => {
+    showError("");
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      setupAnalyser(stream);
+
+      startBtn.disabled = true;
+      langEl.disabled = true;
+      endBtn.disabled = false;
+      isEnding = false;
+      isProcessing = false;
+      latencies = [];
+      speechEndTs = 0;
+      secondsLeft = 180;
+
+      transcriptEl.innerHTML = "";
+      verdictBoxEl.style.display = "none";
+      timerEl.textContent = "03:00";
+      latencyInfoEl.textContent = "Delay: --";
+      stageInfoEl.textContent = "Pipeline: --";
+      pushbackInfoEl.textContent = "Price pushbacks: 0/2";
+      setStatus("Connecting...");
+
+      const fd = new FormData();
+      fd.append("language", langEl.value);
+      const data = await postForm("/api/start", fd);
+
+      sessionId = data.session_id;
+      addMsg("Ravi", data.reply);
+      if (data.latency) {
+        stageInfoEl.textContent = `Opener TTS ${data.latency.tts_ms}ms`;
+      }
+      setStatus("Ravi is speaking...");
+
+      timerInterval = setInterval(() => {
+        secondsLeft--;
+        const clamped = Math.max(0, secondsLeft);
+        const m = String(Math.floor(clamped / 60)).padStart(2, "0");
+        const s = String(clamped % 60).padStart(2, "0");
+        timerEl.textContent = `${m}:${s}`;
+        if (secondsLeft <= 0 && !isEnding) {
+          endBtn.click();
+        }
+      }, 1000);
+
+      playAudio(data.audio_b64, () => {
+        if (!isEnding) startRecording();
+      });
+    } catch (err) {
+      console.error("Start call error:", err);
+      cleanupMedia();
+      showError("Could not start call: " + err.message);
+      setStatus("Error", "warn");
+      startBtn.disabled = false;
+      langEl.disabled = false;
+      endBtn.disabled = true;
+    }
+  };
+
+  doneBtn.onclick = () => stopRecording(true, performance.now());
+
+  endBtn.onclick = async () => {
+    if (!sessionId || isEnding) return;
+    isEnding = true;
+    showError("");
+
+    if (isRecording) {
+      isRecording = false;
+      abortCurrentTurn = true;
+      stopVadLoop();
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+      }
+    }
+
+    player.pause();
+    clearInterval(timerInterval);
+    doneBtn.disabled = true;
+    endBtn.disabled = true;
+    setStatus("Generating verdict...");
+
+    try {
+      const fd = new FormData();
+      fd.append("session_id", sessionId);
+      const data = await postForm("/api/end", fd);
+
+      if (data.reply) addMsg("Ravi", data.reply);
+      if (data.latency) {
+        stageInfoEl.textContent = `Verdict LLM ${data.latency.llm_ms}ms · TTS ${data.latency.tts_ms}ms`;
+      }
+      setStatus("Ravi is speaking...");
+      playAudio(data.audio_b64, () => finishUI(data.verdict));
+    } catch (err) {
+      console.error("End call error:", err);
+      showError("Verdict failed: " + err.message);
+      setStatus("Error", "warn");
+      isEnding = false;
+      endBtn.disabled = false;
+    }
+  };
+</script>
+</body>
+</html>
